@@ -372,7 +372,8 @@ function engineUpd(){
 const STY=[
   {n:'Entspannt',assist:1.8,grass:.8,soil:.62,bee:.7,beeT:1.6,rose:1.0,thorns:3,snail:.8},
   {n:'Normal',assist:.6,grass:.62,soil:.48,bee:.55,beeT:2.2,rose:1.6,thorns:5,snail:1.3},
-  {n:'Profi',assist:0,grass:.55,soil:.42,bee:.5,beeT:2.5,rose:2.0,thorns:8,snail:1.6}];
+  {n:'Profi',assist:0,grass:.55,soil:.42,bee:.5,beeT:2.5,rose:2.0,thorns:8,snail:1.6},
+  {n:'Neuling (fährt von selbst)',assist:2.4,grass:.85,soil:.72,bee:.75,beeT:1.2,rose:.8,thorns:2,snail:.6,max:.58,auto:1}];
 const cfg=Object.assign({players:1,ai:2,s0:1,s1:0,pad1:0,sound:true},store.get('gf_cfg',{}));
 const saveCfg=()=>store.set('gf_cfg',cfg);
 
@@ -444,12 +445,14 @@ function newCar(o){const c=Object.assign({x:0,y:0,a:0,speed:0,z:0,vz:0,idx:0,lat
 function placeGrid(){
   cars.forEach((c,k)=>{const i=wrap(-6-Math.floor(k/2)*8),lat=(k%2?1:-1)*15;const[x,y]=P(i,lat);c.x=x;c.y=y;c.a=Math.atan2(TY[i],TX[i]);c.idx=i;c.lat=lat;c.prog=i-N;});
 }
-function setupDemo(){cars=[2,3,4].map((ci,k)=>newCar({human:false,ci,style:1,skill:0.88+k*0.04,lane:(k-1)*10}));placeGrid();cars.forEach(c=>{c.lap=1;c.half=false})}
+function setupDemo(){aiMax=1;cars=[2,3,4].map((ci,k)=>newCar({human:false,ci,style:1,skill:0.88+k*0.04,lane:(k-1)*10}));placeGrid();cars.forEach(c=>{c.lap=1;c.half=false})}
+let aiMax=1;
 function startRace(){
   cars=[];
   const nh=cfg.players;
   for(let j=0;j<cfg.ai;j++)cars.push(newCar({human:false,ci:2+j,style:1,skill:[0.86,0.9,0.93][j],lane:[-10,8,0][j]}));
   for(let i=0;i<nh;i++)cars.push(newCar({human:true,pid:i,ci:i,style:i?cfg.s1:cfg.s0}));
+  aiMax=Math.min(...cars.filter(c=>c.human).map(c=>STY[c.style].max||1))*(1)+0;aiMax=aiMax<1?aiMax+0.06:1;
   placeGrid();
   pickups.forEach(p=>p.wait.clear());
   raceT=0;countT=3.6;endT=-1;finCount=0;lastBeep=4;state='count';
@@ -512,7 +515,8 @@ function stepCar(c,dt,inp){
     c.vz-=GRAV*dt;c.z+=c.vz*dt;
     if(c.z<=0){c.z=0;c.vz=0;SFX.land();c.shake=0.2;if(c.human)say(c,'Gelandet!',0.8)}
   }else{
-    let cap=MAXS*surface(c,st)*c.rub*(c.human?1:c.skill);
+    let cap=MAXS*surface(c,st)*c.rub*(c.human?(st.max||1):c.skill*aiMax);
+    if(c.human&&st.auto&&!inp.brake&&state==='race')inp={...inp,gas:1};
     if(c.turbo>0)cap*=1.45;
     if(c.bees>0)cap*=st.bee;
     const acc=ACC*(c.turbo>0?2:1);
@@ -664,7 +668,7 @@ const uiOn=()=>OVS.some(o=>$(o).classList.contains('on'));
 const curOv=()=>OVS.find(o=>$(o).classList.contains('on'));
 function navList(){const o=curOv();return o?Array.from($(o).querySelectorAll('[data-nav]')).filter(e=>!e.hidden&&e.offsetParent!==null):[]}
 function nav(d){const l=navList();if(!l.length)return;let i=l.indexOf(document.activeElement);i=i<0?0:(i+d+l.length)%l.length;l[i].focus();SFX.nav()}
-const CYC={players:[1,2],ai:[0,1,2,3],s0:[0,1,2],s1:[0,1,2],pad1:[0,1],sound:[true,false]};
+const CYC={players:[1,2],ai:[0,1,2,3],s0:[3,0,1,2],s1:[3,0,1,2],pad1:[0,1],sound:[true,false]};
 function cycle(k,d){const vals=CYC[k];let i=vals.indexOf(cfg[k]);i=(i+d+vals.length)%vals.length;cfg[k]=vals[i];saveCfg();if(k==='sound'&&master)master.gain.value=cfg.sound?0.55:0;labels();SFX.nav()}
 function labels(){
   const L={players:['Spieler',cfg.players===1?'1 (allein)':'2 (geteilter Bildschirm)'],ai:['Computer-Autos',String(cfg.ai)],
